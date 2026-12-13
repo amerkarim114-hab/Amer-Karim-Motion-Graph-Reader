@@ -1,0 +1,129 @@
+[
+  {
+    "name": "readDefault",
+    "input": "read 0 0 4 8 10 8 12 0",
+    "expected": [
+      12.0,
+      72.0,
+      72.0,
+      6.0,
+      6.0,
+      8.0
+    ]
+  },
+  {
+    "name": "readTurnaround",
+    "input": "read 0 4 2 -4",
+    "expected": [
+      2.0,
+      0.0,
+      4.0,
+      0.0,
+      2.0,
+      4.0
+    ]
+  },
+  {
+    "name": "readTwoPoints",
+    "input": "read 0 0 10 5",
+    "expected": [
+      10.0,
+      25.0,
+      25.0,
+      2.5,
+      2.5,
+      5.0
+    ]
+  },
+  {
+    "name": "accelDefault",
+    "input": "accel 0 0 4 8 10 8 12 0",
+    "expected": [
+      2.0,
+      0.0,
+      -4.0
+    ]
+  },
+  {
+    "name": "atTwo",
+    "input": "at 2 0 0 4 8 10 8 12 0",
+    "expected": [
+      4.0,
+      4.0
+    ]
+  },
+  {
+    "name": "atEleven",
+    "input": "at 11 0 0 4 8 10 8 12 0",
+    "expected": [
+      4.0,
+      70.0
+    ]
+  },
+  {
+    "name": "betweenStart",
+    "input": "between 4 12 0 0 4 8 10 8 12 0",
+    "expected": [
+      56.0,
+      56.0
+    ]
+  },
+  {
+    "name": "betweenMiddle",
+    "input": "between 2 11 0 0 4 8 10 8 12 0",
+    "expected": [
+      66.0,
+      66.0
+    ]
+  },
+  {
+    "name": "posZero",
+    "input": "pos 0 0 0 4 8 10 8 12 0",
+    "expected": [
+      0.0,
+      16.0,
+      64.0,
+      72.0
+    ]
+  },
+  {
+    "name": "posTen",
+    "input": "pos 10 0 0 4 8 10 8 12 0",
+    "expected": [
+      10.0,
+      26.0,
+      74.0,
+      82.0
+    ]
+  },
+  {
+    "name": "outsideGraph",
+    "input": "at 20 0 0 4 8 10 8 12 0",
+    "expected": "OUT_OF_RANGE"
+  },
+  {
+    "name": "reversedRange",
+    "input": "between 11 2 0 0 4 8 10 8 12 0",
+    "expected": "BAD_RANGE"
+  },
+  {
+    "name": "onePoint",
+    "input": "read 0 0",
+    "expected": "INVALID_INPUT"
+  },
+  {
+    "name": "decreasingTimes",
+    "input": "read 0 0 0 5",
+    "expected": "INVALID_INPUT"
+  },
+  {
+    "name": "badToken",
+    "input": "read 0 0 4 fast",
+    "expected": "INVALID_INPUT"
+  },
+  {
+    "name": "unknownMode",
+    "input": "nope 0 0 4 8",
+    "expected": "UNKNOWN_MODE"
+  }
+]

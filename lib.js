@@ -1,58 +1,195 @@
+/**
+ * Motion from a velocity-time graph: straight segments between the points you give.
+ * No page code here; the page, the CLI and the tests all use these functions.
+ */
 (function (root, factory) {
-  var api = factory();
+  const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  root.MotionLib = api;
+  else root.MotionLib = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  function fin(x) { return typeof x === 'number' && isFinite(x); }
-  function clean(x) { return Math.abs(x) < 1e-12 ? 0 : x; }
-  // lines "t v" (time, velocity) in order of increasing time
-  function parse(str) {
-    var lines = String(str).replace(/−/g, '-').split(/\n|;/).map(function (l) { return l.trim(); }).filter(Boolean), pts = [];
-    for (var i = 0; i < lines.length; i++) {
-      var p = lines[i].split(/[\s,]+/).filter(Boolean);
-      if (p.length !== 2) return { ok: false, reason: 'Line ' + (i + 1) + ' needs two numbers: time and velocity.' };
-      var t = Number(p[0]), v = Number(p[1]);
-      if (!fin(t) || !fin(v)) return { ok: false, reason: 'Line ' + (i + 1) + ' has something that is not a number.' };
-      pts.push({ t: t, v: v });
+  const EPSILON = 1e-12;
+
+  function clean(value) {
+    return Math.abs(value) < EPSILON ? 0 : value;
+  }
+
+  function assertNumbers(values) {
+    for (const value of values) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError('INVALID_INPUT');
     }
-    if (pts.length < 2) return { ok: false, reason: 'Enter at least two points.' };
-    for (var k = 1; k < pts.length; k++) if (!(pts[k].t > pts[k - 1].t)) return { ok: false, reason: 'Times must increase: point ' + (k + 1) + ' is not later than point ' + k + '.' };
-    return { ok: true, points: pts };
   }
-  // analyse a velocity-time graph made of straight segments
-  function analyse(pts) {
-    var segs = [], disp = 0, dist = 0;
-    for (var i = 1; i < pts.length; i++) {
-      var a = pts[i - 1], b = pts[i], dt = b.t - a.t, acc = (b.v - a.v) / dt, d = (a.v + b.v) / 2 * dt, dd;
-      if (a.v * b.v >= 0) dd = Math.abs(d);
-      else { var tc = a.v / (a.v - b.v) * dt; dd = (Math.abs(a.v) * tc + Math.abs(b.v) * (dt - tc)) / 2; }
-      disp += d; dist += dd;
-      segs.push({ from: a.t, to: b.t, acceleration: clean(acc), displacement: clean(d), distance: dd, kind: Math.abs(acc) < 1e-12 ? (Math.abs(a.v) < 1e-12 ? 'at rest' : 'constant velocity') : (Math.abs(b.v) > Math.abs(a.v) && a.v * b.v >= 0 ? 'speeding up' : (a.v * b.v < 0 ? 'turns around' : 'slowing down')) });
+
+  function assertPoints(points) {
+    if (points.length < 2) throw new RangeError('INVALID_INPUT');
+    for (const point of points) assertNumbers([point.t, point.v]);
+    for (let i = 1; i < points.length; i += 1) {
+      if (!(points[i].t > points[i - 1].t)) throw new RangeError('INVALID_INPUT');
     }
-    var T = pts[pts.length - 1].t - pts[0].t;
-    return { segments: segs, displacement: clean(disp), distance: dist, duration: T, averageVelocity: clean(disp / T), averageSpeed: dist / T, maxSpeed: Math.max.apply(null, pts.map(function (p) { return Math.abs(p.v); })) };
   }
-  // velocity at a time by straight-line interpolation
-  function velocityAt(pts, t) {
-    if (!fin(t) || t < pts[0].t || t > pts[pts.length - 1].t) return null;
-    for (var i = 1; i < pts.length; i++) if (t <= pts[i].t) { var a = pts[i - 1], b = pts[i]; return clean(a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t)); }
-    return null;
+
+  function toPoints(values) {
+    if (values.length < 4 || values.length % 2 !== 0) throw new RangeError('INVALID_INPUT');
+    const points = [];
+    for (let i = 0; i < values.length; i += 2) points.push({ t: values[i], v: values[i + 1] });
+    return points;
   }
-  // displacement from time t0 to t1 by trapezoids on the segments
-  function displacementBetween(pts, t0, t1) {
-    if (!fin(t0) || !fin(t1) || t0 > t1 || t0 < pts[0].t || t1 > pts[pts.length - 1].t) return null;
-    var cut = [{ t: t0, v: velocityAt(pts, t0) }];
-    pts.forEach(function (p) { if (p.t > t0 && p.t < t1) cut.push(p); });
-    cut.push({ t: t1, v: velocityAt(pts, t1) });
-    var d = 0; for (var i = 1; i < cut.length; i++) d += (cut[i - 1].v + cut[i].v) / 2 * (cut[i].t - cut[i - 1].t);
-    return clean(d);
+
+  /** Parse the page's "time velocity" lines, separated by semicolons or new lines. */
+  function parse(text) {
+    const lines = String(text).replace(/\u2212/g, '-').split(/[\n;]/).map(line => line.trim()).filter(Boolean);
+    const points = [];
+    for (const line of lines) {
+      const parts = line.split(/[\s,]+/).filter(Boolean);
+      if (parts.length !== 2) throw new RangeError('INVALID_INPUT');
+      const t = Number(parts[0]);
+      const v = Number(parts[1]);
+      if (!Number.isFinite(t) || !Number.isFinite(v)) throw new RangeError('INVALID_INPUT');
+      points.push({ t, v });
+    }
+    assertPoints(points);
+    return points;
   }
-  // position-time points from the velocity graph, starting at x0
-  function positions(pts, x0) {
-    var out = [{ t: pts[0].t, x: x0 }], x = x0;
-    for (var i = 1; i < pts.length; i++) { x += (pts[i - 1].v + pts[i].v) / 2 * (pts[i].t - pts[i - 1].t); out.push({ t: pts[i].t, x: clean(x) }); }
+
+  function segmentKind(a, b) {
+    const acceleration = (b.v - a.v) / (b.t - a.t);
+    if (Math.abs(acceleration) < EPSILON) return Math.abs(a.v) < EPSILON ? 'at rest' : 'constant velocity';
+    if (a.v * b.v < 0) return 'turns around';
+    return Math.abs(b.v) > Math.abs(a.v) ? 'speeding up' : 'slowing down';
+  }
+
+  /** Distance on one segment, splitting it where the velocity changes sign. */
+  function segmentDistance(a, b) {
+    const dt = b.t - a.t;
+    const signed = (a.v + b.v) / 2 * dt;
+    if (a.v * b.v >= 0) return Math.abs(signed);
+    const crossing = a.v / (a.v - b.v) * dt;
+    return (Math.abs(a.v) * crossing + Math.abs(b.v) * (dt - crossing)) / 2;
+  }
+
+  function analyse(points) {
+    assertPoints(points);
+    const segments = [];
+    let displacement = 0;
+    let distance = 0;
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1];
+      const b = points[i];
+      const dt = b.t - a.t;
+      const area = (a.v + b.v) / 2 * dt;
+      const travelled = segmentDistance(a, b);
+      displacement += area;
+      distance += travelled;
+      segments.push({
+        from: a.t,
+        to: b.t,
+        kind: segmentKind(a, b),
+        acceleration: clean((b.v - a.v) / dt),
+        displacement: clean(area),
+        distance: clean(travelled)
+      });
+    }
+    const duration = points[points.length - 1].t - points[0].t;
+    let maxSpeed = 0;
+    for (const point of points) maxSpeed = Math.max(maxSpeed, Math.abs(point.v));
+    return {
+      segments,
+      displacement: clean(displacement),
+      distance: clean(distance),
+      duration,
+      averageVelocity: clean(displacement / duration),
+      averageSpeed: clean(distance / duration),
+      maxSpeed
+    };
+  }
+
+  function velocityAt(points, t) {
+    assertPoints(points);
+    assertNumbers([t]);
+    if (t < points[0].t || t > points[points.length - 1].t) throw new RangeError('OUT_OF_RANGE');
+    for (let i = 1; i < points.length; i += 1) {
+      if (t <= points[i].t) {
+        const a = points[i - 1];
+        const b = points[i];
+        return clean(a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t));
+      }
+    }
+    return clean(points[points.length - 1].v);
+  }
+
+  function cutAt(points, from, to) {
+    const cut = [{ t: from, v: velocityAt(points, from) }];
+    for (const point of points) {
+      if (point.t > from && point.t < to) cut.push(point);
+    }
+    cut.push({ t: to, v: velocityAt(points, to) });
+    return cut;
+  }
+
+  function checkRange(points, from, to) {
+    assertNumbers([from, to]);
+    if (from > to) throw new RangeError('BAD_RANGE');
+    if (from < points[0].t || to > points[points.length - 1].t) throw new RangeError('OUT_OF_RANGE');
+  }
+
+  function displacementBetween(points, from, to) {
+    assertPoints(points);
+    checkRange(points, from, to);
+    const cut = cutAt(points, from, to);
+    let area = 0;
+    for (let i = 1; i < cut.length; i += 1) {
+      area += (cut[i - 1].v + cut[i].v) / 2 * (cut[i].t - cut[i - 1].t);
+    }
+    return clean(area);
+  }
+
+  function distanceBetween(points, from, to) {
+    assertPoints(points);
+    checkRange(points, from, to);
+    const cut = cutAt(points, from, to);
+    let distance = 0;
+    for (let i = 1; i < cut.length; i += 1) distance += segmentDistance(cut[i - 1], cut[i]);
+    return clean(distance);
+  }
+
+  function positions(points, x0) {
+    assertPoints(points);
+    assertNumbers([x0]);
+    const out = [{ t: points[0].t, x: clean(x0) }];
+    let x = x0;
+    for (let i = 1; i < points.length; i += 1) {
+      x += (points[i - 1].v + points[i].v) / 2 * (points[i].t - points[i - 1].t);
+      out.push({ t: points[i].t, x: clean(x) });
+    }
     return out;
   }
-  function text(kind) { return kind; }
-  return { parse: parse, analyse: analyse, velocityAt: velocityAt, displacementBetween: displacementBetween, positions: positions, text: text };
+
+  /** One entry point for every language: mode, numbers in, array of numbers out. */
+  function calculate(mode, values) {
+    assertNumbers(values);
+    if (mode === 'read') {
+      const result = analyse(toPoints(values));
+      return [result.duration, result.displacement, result.distance,
+        result.averageVelocity, result.averageSpeed, result.maxSpeed];
+    }
+    if (mode === 'accel') {
+      return analyse(toPoints(values)).segments.map(segment => segment.acceleration);
+    }
+    if (mode === 'at') {
+      if (values.length < 3) throw new RangeError('INVALID_INPUT');
+      const points = toPoints(values.slice(1));
+      return [velocityAt(points, values[0]), displacementBetween(points, points[0].t, values[0])];
+    }
+    if (mode === 'between') {
+      if (values.length < 4) throw new RangeError('INVALID_INPUT');
+      const points = toPoints(values.slice(2));
+      return [displacementBetween(points, values[0], values[1]), distanceBetween(points, values[0], values[1])];
+    }
+    if (mode === 'pos') {
+      if (values.length < 3) throw new RangeError('INVALID_INPUT');
+      return positions(toPoints(values.slice(1)), values[0]).map(point => point.x);
+    }
+    throw new RangeError('UNKNOWN_MODE');
+  }
+
+  return { parse, analyse, velocityAt, displacementBetween, distanceBetween, positions, calculate };
 });
