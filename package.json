@@ -1,0 +1,12 @@
+{
+  "name": "amer-karim-motion-graph-reader",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read a velocity-time graph: accelerations, displacement, distance and position table, by Amer Karim",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test",
+    "verify": "python3 verify.py"
+  },
+  "author": "Amer Karim"
+}
